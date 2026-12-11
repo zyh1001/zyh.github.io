@@ -57,6 +57,77 @@ function splitNames(v){return String(v||'').trim().split(/[\s,，、;；/]+/).fi
 function normalizeWork(item,value){if(item.type==='board'){let v=Array.isArray(value)?{cells:value}:value||{};return {cells:[...new Set([...(item.seed||[]),...(v.cells||[])])],names:{...(item.givenNames||{}),...(v.names||{})},patternText:v.patternText||''}}return value||''}
 function sameNoteName(a,b,strict){return strict?noteSpelling(a)===noteSpelling(b):parseNote(String(a||''))!==null&&parseNote(String(a||''))===parseNote(b)}
 
+
+// Verified against the original answer diagrams, printed pp.70–72.
+// Each row corresponds to strings 1–6; offsets are relative to the full diatonic position.
+const majorShapes=[
+[[0,1,3],[0,1,3],[0,2],[0,2,3],[0,2,3],[0,1,3]],
+[[1,3],[1,3,4],[0,2,3],[0,1,3],[0,1,3],[1,3]],
+[[1,3,4],[1,2,4],[0,1,3],[1,3],[1,3,4],[1,3,4]],
+[[0,1,3],[1,3],[0,2,3],[0,2,3],[0,1,3],[0,1,3]],
+[[1,3,4],[1,3,4],[0,1,3],[0,1,3],[1,3],[1,3,4]]
+];
+const minorShapeNumber=t=>t%5+1;
+const scaleShapeCells=(base,t)=>majorShapes[t-1].flatMap((fs,i)=>fs.map(f=>pos(i+1,base+f)));
+const cellPC=k=>{let [s,f]=k.split(':').map(Number);return pc(s,f)};
+const rootsIn=(cells,root)=>cells.filter(k=>cellPC(k)===parseNote(root));
+const pentCells=(cells,root,minor)=>cells.filter(k=>(minor?[0,3,5,7,10]:[0,2,4,7,9]).includes(mod(cellPC(k)-parseNote(root))));
+const major12=[
+['D',2,1,'2:3','B'],['G',2,4,'6:3','E'],['C',2,2,'5:3','A'],['E',1,5,'4:2','C#'],['Bb',2,3,'6:6','G'],
+['G',4,5,'2:8','E'],['A',4,4,'4:7','F#'],['Gb',3,5,'2:7','Eb'],['Ab',0,3,'3:1','F'],['Eb',3,1,'5:6','C']];
+const minor13=[
+['E',2,4,'4:2','G'],['C',3,1,'5:3','Eb'],['E',4,5,'2:5','G'],['A',2,2,'6:5','C'],['D',7,2,'1:10','F'],
+['G',2,3,'4:5','Bb'],['F',5,5,'2:6','Ab'],['Bb',3,2,'3:3','Db'],['F',8,1,'5:8','Ab'],['F#',4,4,'2:7','A']];
+const major16=[
+['A',4,4,'6:5','F#'],['D',2,1,'5:5','B'],['F',2,5,'4:3','D'],['C',2,2,'3:5','A'],['F',9,3,'3:10','D']];
+const minor17=[
+['D',5,1,'5:5','F'],['Bb',5,3,'6:6','Db'],['B',9,4,'2:12','D'],['G#',8,5,'5:11','B'],['D',7,2,'1:10','F']];
+const major20=[
+['Bb',5,4,'6:6','G'],['B',3,3,'6:7','G#'],['E',6,2,'5:7','C#'],['G',7,1,'2:8','E'],['Eb',12,5,'2:16','C'],
+['C',4,3,'6:8','A'],['F',2,5,'4:3','D'],['Bb',10,1,'5:13','G'],['Eb',10,4,'4:13','C'],['Ab',10,2,'3:13','F']];
+const minor21=[
+['D',5,1,'5:5','F'],['F',3,4,'4:3','Ab'],['A',4,3,'4:7','C'],['G',7,5,'2:8','Bb'],['G#',6,4,'2:9','B'],
+['D',9,3,'4:12','F'],['F#',4,4,'2:7','A'],['E',4,5,'5:7','G'],['Bb',13,1,'5:13','Db'],['Eb',8,2,'3:8','Gb']];
+function scaleQuestion(row,i,{minor=false,pent=false,cross=false,relative=false,known=false,number=i+1,sourceLabel='' }={}){
+const [root,base,shape,seed,rel]=row,full=scaleShapeCells(base,shape),final=pent?pentCells(full,root,minor):full;
+const r=relative?rel:root,t=relative?(minor?shape:minorShapeNumber(shape)):(minor?minorShapeNumber(shape):shape);
+return {type:'scaleShape',number,label:sourceLabel+(relative?'在原指型上标出关系'+(minor?'大调':'小调')+'根音':(known?root+' ':'')+(minor?'小调':'大调')+(pent?'五声音阶':'音阶')+' · 根据已知根音构建'),min:Math.max(0,base-1),max:base+6,base,seed,root,r,shape,t,minor,pent,cross,relative,known,full,final,answer:relative?rootsIn(final,rel):cross?full:final,roots:rootsIn(final,r),crossed:cross?full.filter(k=>!final.includes(k)):[]};
+}
+const mkGroup=(rows,options,skip=false)=>rows.map((row,i)=>scaleQuestion(row,i,{...options,number:i+1,known:typeof options.known==='function'?options.known(i):!!options.known})).filter((_,i)=>!skip||i!==0);
+Object.assign(original,{
+12:{p:28,a:74,given:'第1小题为原书完成示例。填写指型编号，标记全部音阶音，并圈出根音。',items:mkGroup(major12,{known:true},true)},
+13:{p:30,a:75,given:'第1小题为原书示例。请按原图把位和给定根音构建自然小调，填写调名和指型编号。',items:mkGroup(minor13,{minor:true,known:i=>i<3},true)},
+14:{p:32,a:75,given:'回到练习13；保留原小调指型，只标记关系大调的根音，并写出关系大调名称与指型编号。',items:mkGroup(minor13,{minor:true,relative:true},true)},
+15:{p:32,a:75,given:'回到练习12；保留原大调指型，只标记关系小调根音，并写出关系小调名称与指型编号。',items:mkGroup(major12,{relative:true},true)},
+16:{p:33,a:76,given:'第1小题为原书示例。先标记完整大调，再切换到删除音模式划掉4、7级；圈出根音并填写调名及型式。',items:mkGroup(major16,{pent:true,cross:true},true)},
+17:{p:34,a:76,given:'第1小题为原书示例。先构建自然小调，再划掉2、6级；填写调名和型式。',items:mkGroup(minor17,{minor:true,pent:true,cross:true},true)},
+18:{p:35,a:76,given:'回到练习16，在大调五声音阶上标记关系小调根音，并写出关系小调名称和型式。',items:mkGroup(major16,{pent:true,relative:true},true)},
+19:{p:35,a:76,given:'回到练习17，在小调五声音阶上标记关系大调根音，并写出关系大调名称和型式。',items:mkGroup(minor17,{minor:true,pent:true,relative:true},true)},
+20:{p:35,a:76,given:'第1小题原书给出参考指型；其他小题直接构建大调五声音阶，填写调名与型式。',items:mkGroup(major20,{pent:true},true)},
+21:{p:36,a:76,given:'第1小题给出调名与型式，但仍需构建指板；其他小题填调名与型式。',items:mkGroup(minor21,{minor:true,pent:true,known:i=>i===0})},
+22:{p:36,a:76,given:'回到练习20与21，分别标记关系小调与关系大调的根音，填写调名及型式。',items:[...mkGroup(major20,{pent:true,relative:true,sourceLabel:'练习20 · '}),...mkGroup(minor21,{minor:true,pent:true,relative:true,sourceLabel:'练习21 · '})].map((x,i)=>({...x,number:i+1}))}
+});
+const setEq=(a,b)=>new Set(a).size===new Set(b).size&&b.every(k=>a.includes(k));
+function scaleState(item,v){let x=v&&typeof v==='object'&&!Array.isArray(v)?v:{};return {cells:[...new Set([...(item.relative?[]:[item.seed]),...(x.cells||[])])],roots:[...new Set([...(item.relative?[]:[item.seed]),...(x.roots||[])])],crossed:x.crossed||[],key:x.key??(item.known&&!item.relative?item.root:''),pattern:x.pattern??'',mode:x.mode||'cells'}}
+function checkScale(item,value){let v=scaleState(item,value);return sameNoteName(v.key,item.r,true)&&String(v.pattern).trim()===String(item.t)&&setEq(item.relative?v.roots:v.cells,item.answer)&&setEq(v.roots,item.roots)&&(!item.cross||setEq(v.crossed,item.crossed))}
+function renderScaleShape(row,item,value,{checked,reveal,save,rerender,input}){
+let v=scaleState(item,value);if(item.relative)v.mode='roots';
+let control=document.createElement('div');control.className='row';control.style.margin='12px 0';
+let keyLabel=item.relative?'关系调主音':'音阶主音';control.append(input(keyLabel,v.key,x=>{v.key=x;save(v)},'如 F#'));
+control.append(input('指型编号',v.pattern,x=>{v.pattern=x;save(v)},'1–5'));row.append(control);
+let hint=document.createElement('p');hint.className='muted';hint.textContent='原题把位标识：'+item.base+'品'+(item.relative?'；灰蓝圆点表示原音阶指型，金色圆点为你选出的关系调根音。':'；金色为圈出的根音，蓝色为构成音，×为划掉的音。');row.append(hint);
+let modes=document.createElement('div');modes.className='row';for(let [k,name] of (item.relative?[['roots','标记关系调根音']]:[['cells','添加/删除音符'],['roots','圈出根音'],...(item.cross?[['crossed','划掉音符']]:[])])){let btn=document.createElement('button');btn.textContent=name;btn.className=v.mode===k?'primary':'';btn.onclick=()=>{v.mode=k;save(v);rerender()};modes.append(btn)}row.append(modes);
+let b=document.createElement('div');b.className='board-wrap';row.append(b);
+let marks={},visible=new Set(item.relative?item.final:reveal?item.answer:v.cells);
+for(let k of visible){let good=item.relative?item.roots.includes(k):item.answer.includes(k),root=(reveal?item.roots:v.roots).includes(k),cross=(reveal?item.crossed:v.crossed).includes(k);
+marks[k]={text:cross?'×':root?'◎':'●',cls:checked&&!reveal&&!item.relative&&!good?'bad':root?'root':reveal?'good':'chosen'};if(k===item.seed&&!item.relative)marks[k].cls='given root'}
+if(checked&&!reveal&&!item.relative)item.answer.filter(k=>!visible.has(k)).forEach(k=>marks[k]={text:'○',cls:'miss'});
+if(checked&&!reveal&&item.relative)v.roots.filter(k=>!item.roots.includes(k)).forEach(k=>marks[k]={text:'×',cls:'bad'});
+board(b,{min:item.min,max:item.max,marks,click:(s,f)=>{let k=pos(s,f);tone(pitch(s,f));if(item.relative){if(!item.final.includes(k))return;v.roots=v.roots.includes(k)?v.roots.filter(x=>x!==k):[...v.roots,k]}else if(k===item.seed)return;else if(v.mode==='cells'){if(v.cells.includes(k)){v.cells=v.cells.filter(x=>x!==k);v.roots=v.roots.filter(x=>x!==k);v.crossed=v.crossed.filter(x=>x!==k)}else v.cells.push(k)}else if(v.cells.includes(k)){let a=v.mode==='roots'?'roots':'crossed',other=a==='roots'?'crossed':'roots';v[a]=v[a].includes(k)?v[a].filter(x=>x!==k):[...v[a],k];if(v[a].includes(k))v[other]=v[other].filter(x=>x!==k)}save(v);rerender()}});
+if(checked){let feedback=document.createElement('p');feedback.className='muted';feedback.textContent='调名：'+(sameNoteName(v.key,item.r,true)?'正确':'待修正')+' · 型式：'+(String(v.pattern).trim()===String(item.t)?'正确':'待修正')+' · 音符位置：'+(setEq(item.relative?v.roots:v.cells,item.answer)?'正确':'待修正')+' · 根音：'+(setEq(v.roots,item.roots)?'正确':'待修正')+(item.cross?' · 划除音：'+(setEq(v.crossed,item.crossed)?'正确':'待修正'):'');row.append(feedback)}
+if(reveal){let ans=document.createElement('p');ans.className='success';ans.textContent='参考答案：'+item.r+' '+(item.relative?(item.minor?'大调':'小调'):(item.minor?'小调':'大调'))+(item.pent?'五声音阶':'音阶')+' · 指型 '+item.t+'。圈出根音：'+item.roots.map(x=>x.replace(':','弦 ')+'品').join('、');row.append(ans)}
+}
+
 const questionPages=[null,11,11,11,14,14,17,18,18,20,22,25,28,30,32,32,33,34,35,35,35,36,36,39,40,40,42,42,43,44,45,46,46,47,49,49,50,50,52,53,53,54,54,56,56,56,57,57,59,60,61,62,65,65,66,67,68,68,69,70];
 
 // Correct boundaries by checking the printed answer index: the answer for exercise 48 is on page 80.
@@ -65,6 +136,7 @@ let fixedState={};try{fixedState=JSON.parse(localStorage.getItem('fretboard-orig
 function persistFixed(){try{localStorage.setItem('fretboard-original-v1',JSON.stringify(fixedState))}catch{}}
 
 function validFixed(item,value){
+if(item.type==='scaleShape')return checkScale(item,value);
 if(item.type==='board'){let v=normalizeWork(item,value),a=new Set(v.cells);if(a.size!==item.answer.length||!item.answer.every(k=>a.has(k)))return false;
 if(item.names&&!Object.entries(item.names).every(([k,n])=>sameNoteName(v.names[k],n,item.strictNames)))return false;
 if(item.patterns){let ns=String(v.patternText).match(/[1-5]/g)||[];if(ns.length!==item.patterns.length||!item.patterns.every((n,i)=>String(n)===ns[i]))return false}return true}
@@ -79,7 +151,8 @@ const nav=document.createElement('div');nav.className='row';nav.style.margin='12
 function changed(i,v,row){state.values[i]=v;persistFixed();if(checked){checked=false;node.querySelectorAll('[data-verdict]').forEach(e=>e.remove());node.querySelector('[data-score]')?.remove()}}
 items.forEach((item,i)=>{if(!showAll&&i!==index)return;let row=document.createElement('div');row.className='fixed-item';let num=item.number||i+1,ok=validFixed(item,state.values[i]);row.innerHTML='<div class="row spread"><strong>'+num+'. '+esc(item.label)+'</strong>'+(checked?'<span data-verdict class="'+(ok?'success':'error')+'">'+(ok?'✓ 正确':'✗ 待修正')+'</span>':'')+'</div>';
 function input(label,value,callback,placeholder){let l=document.createElement('label');l.style.display='inline-grid';l.style.margin='5px 9px 5px 0';l.style.gap='3px';let text=document.createElement('small');text.textContent=label;l.append(text);let inp=document.createElement('input');inp.value=value||'';inp.placeholder=placeholder||'音名';inp.setAttribute('aria-label',label);inp.oninput=()=>callback(inp.value);l.append(inp);return l}
-if(item.type==='board'){let b=document.createElement('div');b.className='board-wrap';row.append(b);let v=normalizeWork(item,state.values[i]),marks={},sel=new Set(v.cells),given=new Set(item.seed||[]);
+if(item.type==='scaleShape'){renderScaleShape(row,item,state.values[i],{checked,reveal,save:v=>changed(i,v,row),rerender:renderWork,input});}
+else if(item.type==='board'){let b=document.createElement('div');b.className='board-wrap';row.append(b);let v=normalizeWork(item,state.values[i]),marks={},sel=new Set(v.cells),given=new Set(item.seed||[]);
 let all=[...new Set([...v.cells,...(reveal||checked?item.answer:[])])];all.forEach(k=>{let yes=item.answer.includes(k),has=sel.has(k),label=reveal?(item.names?.[k]||item.n||'●'):v.names[k]||'●';if(reveal&&!yes)return;marks[k]={text:label,cls:given.has(k)?'given root':reveal?'good':checked?has?(yes?'good':'bad'):'miss':'chosen'}});
 board(b,{min:item.min??Math.max(0,item.f-2),max:item.max??item.f+2,strings:item.strings,marks,click:(s,f)=>{if(!item.relative)tone(pitch(s,f));let k=pos(s,f);if(given.has(k))return;if(sel.has(k)){sel.delete(k);delete v.names[k]}else sel.add(k);v.cells=[...sel];changed(i,v,row);renderWork()}});
 if(item.relative){let p=document.createElement('p');p.className='muted';p.textContent='0–8 为相对品格编号；只考察形状，不要求识别绝对音高。';row.append(p)}
@@ -94,5 +167,5 @@ renderWork()}
 const previousCourse=course;
 course=function(){previousCourse();const panel=app.querySelector('.layout > section.panel');if(!panel)return;const tabs=panel.querySelector('#ltabs');if(!tabs)return;const mount=document.createElement('div');panel.insertBefore(mount,tabs);const rd=reader(mount,'ch'+String(chapter+1).padStart(2,'0'));originalWork(mount,chapter,rd);const heading=document.createElement('div');heading.className='extension-title';heading.innerHTML='<span class="tag">网站原创扩展 · 非教材原文</span><h2 style="margin-top:8px">扩展讲解与指板实验</h2><p class="muted">在完整教材内容之上，补充概念推导、听觉体验、可视化演示与动态训练。</p>';panel.insertBefore(heading,tabs);const originalSummary=panel.querySelector(':scope > p');if(originalSummary)originalSummary.remove();tabs.querySelectorAll('button').forEach(b=>{if(b.dataset.tab==='learn')b.textContent='扩展讲解';if(b.dataset.tab==='book')b.textContent='同类题索引'})};
 if(page==='课程')course();
-window.FretboardTextbook={sections,original,validFixed,answerPage};
+window.FretboardTextbook={sections,original,validFixed,answerPage,majorShapes,scaleShapeCells,pentCells};
 })();
